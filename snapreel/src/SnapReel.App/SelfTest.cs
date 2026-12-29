@@ -153,6 +153,9 @@ internal static class SelfTest
             var options = new SettingsWindow(new Settings());
             Photograph(options, Path.Combine(folder, "ui-settings.png"));
             options.Close();
+            var record = new RecorderWindow(new Settings());
+            Photograph(record, Path.Combine(folder, "ui-record.png"));
+            record.Close();
             return "saved";
         });
 

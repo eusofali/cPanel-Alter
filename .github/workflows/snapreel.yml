@@ -25,7 +25,9 @@ jobs:
       - run: dotnet publish src/SnapReel.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
       - name: Capture self-test on the Windows desktop
         shell: pwsh
-        timeout-minutes: 5
+        timeout-minutes: 45
+        env:
+          SNAPREEL_SOAK_SECONDS: "1800"
         run: |
           $p = Start-Process publish/SnapReel.exe -ArgumentList '--selftest', 'selftest' -Wait -PassThru
           if (Test-Path selftest/selftest.log) {
@@ -33,6 +35,18 @@ jobs:
             "::notice title=results::" + ((Get-Content selftest/selftest.log | Where-Object { $_ -match "^(PASS|FAIL)" }) -join "%0A")
           }
           exit $p.ExitCode
+      - name: TEMP show record dialog
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $img = [System.Drawing.Image]::FromFile((Resolve-Path "selftest/ui-record.png"))
+          $ms = New-Object System.IO.MemoryStream
+          $img.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          $b = [Convert]::ToBase64String($ms.ToArray())
+          for ($i = 0; $i * 4000 -lt $b.Length -and $i -lt 10; $i++) {
+            "::notice title=ui-record-$i::" + $b.Substring($i * 4000, [Math]::Min(4000, $b.Length - $i * 4000))
+          }
       - uses: actions/upload-artifact@v4
         if: success()
         with:
