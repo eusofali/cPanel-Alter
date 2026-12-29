@@ -1,7 +1,7 @@
 # SnapReel
 
-Screen capture for Windows 10 (2004 or later) and Windows 11, 64-bit. Phases 1 (capture) and 2 (image editor)
-of the plan are built. The recorder comes next.
+Screen capture and recording for Windows 10 (2004 or later) and Windows 11, 64-bit. Phases 1 (capture), 2 (image editor)
+and 3 (recorder) of the plan are built.
 
 It is a separate program from HMEA Panel, which shares this repository.
 
@@ -47,6 +47,21 @@ Use **Redact** for passwords and other secrets: pixelated text can sometimes be 
 Objects cannot be edited again after saving, because the saved file is a flat picture.
 Not built yet: curved text, watermark, caption, edge effects and an editable project file.
 
+## Record
+
+Press **● Record** or Ctrl+Shift+F9, then choose a rectangle, a window or the full screen. SnapReel
+records an MP4 (H.264 and AAC) with any of: microphone, computer sound, webcam in the bottom-right
+corner, mouse pointer and click highlights. It can start at a set time and stop after a set number
+of minutes; the PC must be on and SnapReel running for a scheduled start.
+
+A small bar with a red dot is shown the whole time and is left out of the video. Stop with the bar
+or Ctrl+Shift+F9; pause with Ctrl+Shift+F10. Files are saved in `Videos\SnapReel`, or in the save
+folder if you set one.
+
+- A window is recorded as the area it covers when you choose it; the area does not follow it.
+- Areas larger than 4096 × 2304 are scaled down.
+- The file is completed when recording stops. If the PC loses power first, it cannot be played.
+
 ## Check after each build
 
 1. Every mode on one monitor, then across two monitors with different scaling.
@@ -54,6 +69,7 @@ Not built yet: curved text, watermark, caption, edge effects and an editable pro
 3. A hotkey while a menu is open: the menu appears in the capture.
 4. Save as PNG, JPEG, BMP and GIF; paste from the clipboard into Paint.
 5. In the editor: each tool, undo back to the start, and close a tab with unsaved changes.
+6. Record 30 minutes with microphone, computer sound and webcam; check that speech and lips match at the end.
 
 ## Develop
 

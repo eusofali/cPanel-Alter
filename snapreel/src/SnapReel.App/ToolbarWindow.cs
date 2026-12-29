@@ -14,7 +14,7 @@ internal sealed class ToolbarWindow : Window
     /// <summary>Set when the application is really exiting; otherwise closing only hides to the tray.</summary>
     public bool Exiting { get; set; }
 
-    public ToolbarWindow(Settings settings, Action<CaptureMode> capture, Action openSettings, Action destinationChanged)
+    public ToolbarWindow(Settings settings, Action<CaptureMode> capture, Action openSettings, Action destinationChanged, Action record)
     {
         Theme.Apply(this);
         Title = "SnapReel";
@@ -36,6 +36,11 @@ internal sealed class ToolbarWindow : Window
             button.Click += (_, _) => capture(mode);
             buttons.Children.Add(button);
         }
+
+        var recordButton = Theme.Flat("● Record", $"Record the screen ({settings.RecordHotkey})");
+        recordButton.Foreground = System.Windows.Media.Brushes.Crimson;
+        recordButton.Click += (_, _) => record();
+        buttons.Children.Add(recordButton);
 
         _destination = new ComboBox { Width = 130, Margin = new Thickness(3), VerticalContentAlignment = VerticalAlignment.Center };
         _destination.Items.Add("Editor");

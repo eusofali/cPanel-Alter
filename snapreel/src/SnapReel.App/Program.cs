@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -7,6 +8,7 @@ using System.Windows;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using SnapReel.Core;
+using SnapReel.App.Recording;
 using Forms = System.Windows.Forms;
 
 namespace SnapReel.App;
@@ -42,6 +44,7 @@ internal sealed class Controller : IDisposable
     private ToolbarWindow _toolbar;
     private readonly EditorWindow _editor;
     private bool _busy;
+    private readonly RecordingController _recording;
 
     public Controller(Application app)
     {
@@ -52,6 +55,8 @@ internal sealed class Controller : IDisposable
         };
 
         _editor = new EditorWindow(_settings);
+        _recording = new RecordingController(_settings, SaveSettings, (title, text) =>
+            _tray?.ShowBalloonTip(6000, title, text, Forms.ToolTipIcon.Info));
         _toolbar = NewToolbar();
         _toolbar.Show();
 
@@ -59,12 +64,15 @@ internal sealed class Controller : IDisposable
         menu.Items.Add("Show panel", null, (_, _) => ShowToolbar());
         foreach (var mode in Enum.GetValues<CaptureMode>())
             menu.Items.Add($"Capture: {mode}", null, (_, _) => Capture(mode));
+        menu.Items.Add("Record screen…", null, (_, _) => Record());
+        menu.Items.Add("Stop recording", null, (_, _) => _recording.Stop());
         menu.Items.Add("Editor", null, (_, _) => _editor.Reveal());
         menu.Items.Add("Open image…", null, (_, _) => { if (!_busy && !_editor.InDialog) _editor.OpenFile(); });
         menu.Items.Add("Settings", null, (_, _) => OpenSettings());
         menu.Items.Add("Exit", null, (_, _) =>
         {
             if (_busy || !_editor.ConfirmExit()) return;
+            _recording.Stop(); // finishes the file before leaving
             _toolbar.Exiting = true;
             _editor.Exiting = true;
             app.Shutdown();
@@ -80,11 +88,35 @@ internal sealed class Controller : IDisposable
         };
         _tray.DoubleClick += (_, _) => ShowToolbar();
 
-        _hotkeys = new HotkeyService(Capture);
+        app.SessionEnding += (_, _) => _recording.Stop();
+        app.Exit += (_, _) => _recording.Stop();
+        _hotkeys = new HotkeyService();
         RegisterHotkeys();
     }
 
-    private ToolbarWindow NewToolbar() => new(_settings, Capture, OpenSettings, SaveSettings);
+    private ToolbarWindow NewToolbar() => new(_settings, Capture, OpenSettings, SaveSettings, Record);
+
+    private void Record()
+    {
+        if (_recording.Active)
+        {
+            _recording.Stop();
+            return;
+        }
+        if (_busy || _editor.InDialog) return;
+        _busy = true;
+        var restore = _toolbar.IsVisible;
+        try
+        {
+            _toolbar.Hide();
+            _recording.Setup(() => _editor.Hide());
+        }
+        finally
+        {
+            if (restore) _toolbar.Show();
+            _busy = false;
+        }
+    }
 
     private void ShowToolbar()
     {
@@ -95,9 +127,17 @@ internal sealed class Controller : IDisposable
 
     private void RegisterHotkeys()
     {
-        var failed = _hotkeys.Register(_settings);
+        var failed = _hotkeys.Register(Hotkeys());
         if (failed.Count > 0)
             _tray.ShowBalloonTip(6000, "Some hotkeys are in use", string.Join("\n", failed), Forms.ToolTipIcon.Warning);
+    }
+
+    private IEnumerable<(string, string, Action)> Hotkeys()
+    {
+        foreach (var (mode, keys) in _settings.Hotkeys)
+            yield return (mode.ToString(), keys, () => Capture(mode));
+        yield return ("Start/stop recording", _settings.RecordHotkey, Record);
+        yield return ("Pause recording", _settings.PauseHotkey, _recording.TogglePause);
     }
 
     private void SaveSettings()
@@ -190,6 +230,7 @@ internal sealed class Controller : IDisposable
 
     public void Dispose()
     {
+        _recording.Stop();
         _hotkeys.Dispose();
         _tray.Visible = false;
         _tray.Dispose();

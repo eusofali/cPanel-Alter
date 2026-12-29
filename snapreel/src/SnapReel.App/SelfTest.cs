@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using SnapReel.App.Recording;
 using SnapReel.Core;
 using static SnapReel.App.NativeMethods;
 
@@ -134,8 +135,10 @@ internal static class SelfTest
 
         Check("hotkeys", () =>
         {
-            using var hotkeys = new HotkeyService(_ => { });
-            var failed = hotkeys.Register(new Settings());
+            using var hotkeys = new HotkeyService();
+            var defaults = new Settings();
+            var failed = hotkeys.Register(defaults.Hotkeys.Select(h => (h.Key.ToString(), h.Value, (Action)(() => { })))
+                .Append(("record", defaults.RecordHotkey, () => { })).Append(("pause", defaults.PauseHotkey, () => { })));
             return failed.Count == 0 ? "all registered" : throw new InvalidOperationException(string.Join(", ", failed));
         });
 
@@ -143,7 +146,7 @@ internal static class SelfTest
 
         Check("panel and settings pictures", () =>
         {
-            var panel = new ToolbarWindow(new Settings(), _ => { }, () => { }, () => { });
+            var panel = new ToolbarWindow(new Settings(), _ => { }, () => { }, () => { }, () => { });
             Photograph(panel, Path.Combine(folder, "ui-panel.png"));
             panel.Exiting = true;
             panel.Close();
@@ -154,6 +157,7 @@ internal static class SelfTest
         });
 
         Check("editor", () => EditorTest(folder, Check));
+        RecorderTest.Run(folder, Check, Pump);
 
         app.Shutdown();
         return failures == 0 ? 0 : 1;

@@ -10,36 +10,37 @@ namespace SnapReel.App;
 internal sealed class HotkeyService : IDisposable
 {
     private readonly HwndSource _source;
-    private readonly Dictionary<int, CaptureMode> _registered = new();
+    private readonly Dictionary<int, Action> _registered = new();
 
-    public HotkeyService(Action<CaptureMode> pressed)
+    public HotkeyService()
     {
         _source = new HwndSource(new HwndSourceParameters("SnapReel hotkeys") { ParentWindow = new IntPtr(-3) });
         _source.AddHook((IntPtr _, int msg, IntPtr id, IntPtr _, ref bool handled) =>
         {
-            if (msg == WM_HOTKEY && _registered.TryGetValue(id.ToInt32(), out var mode))
+            if (msg == WM_HOTKEY && _registered.TryGetValue(id.ToInt32(), out var action))
             {
                 handled = true;
-                pressed(mode);
+                action();
             }
             return IntPtr.Zero;
         });
     }
 
-    /// <summary>Registers the configured keys and returns those that could not be used.</summary>
-    public List<string> Register(Settings settings)
+    /// <summary>Registers the keys and returns those that could not be used.</summary>
+    public List<string> Register(IEnumerable<(string Name, string Keys, Action Action)> hotkeys)
     {
         Unregister();
         var failed = new List<string>();
-        foreach (var (mode, text) in settings.Hotkeys)
+        var id = 0;
+        foreach (var (name, text, action) in hotkeys)
         {
+            id++;
             if (string.IsNullOrWhiteSpace(text)) continue;
-            var id = (int)mode + 1;
             if (Hotkey.TryParse(text, out var key)
                 && RegisterHotKey(_source.Handle, id, (uint)key.Modifiers | MOD_NOREPEAT, (uint)key.VirtualKey))
-                _registered[id] = mode;
+                _registered[id] = action;
             else
-                failed.Add($"{mode}: {text}");
+                failed.Add($"{name}: {text}");
         }
         return failed;
     }

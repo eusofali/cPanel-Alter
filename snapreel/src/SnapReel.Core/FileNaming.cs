@@ -5,10 +5,13 @@ namespace SnapReel.Core;
 public static class FileNaming
 {
     /// <summary>A timestamped path that does not collide with an existing file.</summary>
-    public static string NextPath(string folder, ImageFormatKind format, DateTime time, Func<string, bool> exists)
+    public static string NextPath(string folder, ImageFormatKind format, DateTime time, Func<string, bool> exists) =>
+        NextPath(folder, format.Extension(), time, exists);
+
+    public static string NextPath(string folder, string extension, DateTime time, Func<string, bool> exists)
     {
         var stem = "SnapReel_" + time.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
-        var ext = "." + format.Extension();
+        var ext = "." + extension;
         var path = Path.Combine(folder, stem + ext);
         for (var n = 2; exists(path); n++)
             path = Path.Combine(folder, $"{stem}_{n}{ext}");
