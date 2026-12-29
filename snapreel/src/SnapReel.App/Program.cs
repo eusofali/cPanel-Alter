@@ -40,6 +40,7 @@ internal sealed class Controller : IDisposable
     private readonly Forms.NotifyIcon _tray;
     private readonly HotkeyService _hotkeys;
     private ToolbarWindow _toolbar;
+    private readonly EditorWindow _editor;
     private bool _busy;
 
     public Controller(Application app)
@@ -50,6 +51,7 @@ internal sealed class Controller : IDisposable
             e.Handled = true;
         };
 
+        _editor = new EditorWindow(_settings);
         _toolbar = NewToolbar();
         _toolbar.Show();
 
@@ -57,10 +59,14 @@ internal sealed class Controller : IDisposable
         menu.Items.Add("Show panel", null, (_, _) => ShowToolbar());
         foreach (var mode in Enum.GetValues<CaptureMode>())
             menu.Items.Add($"Capture: {mode}", null, (_, _) => Capture(mode));
+        menu.Items.Add("Editor", null, (_, _) => _editor.Reveal());
+        menu.Items.Add("Open image…", null, (_, _) => { if (!_busy && !_editor.InDialog) _editor.OpenFile(); });
         menu.Items.Add("Settings", null, (_, _) => OpenSettings());
         menu.Items.Add("Exit", null, (_, _) =>
         {
+            if (_busy || !_editor.ConfirmExit()) return;
             _toolbar.Exiting = true;
+            _editor.Exiting = true;
             app.Shutdown();
         });
 
@@ -126,19 +132,32 @@ internal sealed class Controller : IDisposable
 
     private async void Capture(CaptureMode mode)
     {
-        if (_busy) return;
+        if (_busy || _editor.InDialog) return;
         _busy = true;
         var restore = _toolbar.IsVisible;
+        var restoreEditor = _editor.IsVisible;
         try
         {
             _toolbar.Hide();
+            _editor.Hide();
             await Task.Delay(250); // let the panel and tray menu disappear before the picture is taken
 
             var snapshot = Desktop.Grab();
             var image = mode == CaptureMode.FullScreen
                 ? snapshot.Image
                 : CaptureOverlay.Select(snapshot, mode, _settings, Desktop.Windows());
-            if (image != null) Deliver(image);
+            if (image != null)
+            {
+                if (_settings.Destination == Destination.Preview)
+                {
+                    restoreEditor = false;
+                    _editor.AddCapture(image);
+                }
+                else
+                {
+                    Deliver(image);
+                }
+            }
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException
                                       or UnauthorizedAccessException or COMException or InvalidOperationException
@@ -149,6 +168,7 @@ internal sealed class Controller : IDisposable
         finally
         {
             if (restore) _toolbar.Show();
+            if (restoreEditor) _editor.Show();
             _busy = false;
         }
     }
@@ -164,11 +184,6 @@ internal sealed class Controller : IDisposable
             case Destination.SaveFile:
                 var path = ImageOutput.AutoSave(image, _settings);
                 _tray.ShowBalloonTip(3000, "Capture saved", path, Forms.ToolTipIcon.Info);
-                break;
-            default:
-                var preview = new PreviewWindow(image, _settings);
-                preview.Show();
-                preview.Activate();
                 break;
         }
     }

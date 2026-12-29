@@ -38,7 +38,7 @@ internal sealed class ToolbarWindow : Window
         }
 
         _destination = new ComboBox { Width = 130, Margin = new Thickness(3), VerticalContentAlignment = VerticalAlignment.Center };
-        _destination.Items.Add("Preview");
+        _destination.Items.Add("Editor");
         _destination.Items.Add("Clipboard");
         _destination.Items.Add("Save to file");
         _destination.SelectedIndex = (int)settings.Destination;
