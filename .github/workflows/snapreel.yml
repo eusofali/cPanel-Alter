@@ -25,11 +25,12 @@ jobs:
       - run: dotnet publish src/SnapReel.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
       - name: Capture self-test on the Windows desktop
         shell: pwsh
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
           $p = Start-Process publish/SnapReel.exe -ArgumentList '--selftest', 'selftest' -Wait -PassThru
           if (Test-Path selftest/selftest.log) {
-            Get-Content selftest/selftest.log | ForEach-Object { if ($_ -match "^(PASS|FAIL)") { "::notice::$_" } else { $_ } }
+            Get-Content selftest/selftest.log
+            "::notice title=results::" + ((Get-Content selftest/selftest.log | Where-Object { $_ -match "^(PASS|FAIL)" }) -join "%0A")
           }
           exit $p.ExitCode
       - uses: actions/upload-artifact@v4

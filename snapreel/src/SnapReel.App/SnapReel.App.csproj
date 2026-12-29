@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
@@ -11,13 +12,16 @@
     <ApplicationIcon>snapreel.ico</ApplicationIcon>
     <AssemblyName>SnapReel</AssemblyName>
     <RootNamespace>SnapReel.App</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.4.0</Version>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- DPI awareness is declared in app.manifest, which covers WPF and WinForms alike. -->
     <NoWarn>WFAC010</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="snapreel.ico" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <PackageReference Include="Vortice.MediaFoundation" Version="3.9.0" />
     <ProjectReference Include="../SnapReel.Core/SnapReel.Core.csproj" />
   </ItemGroup>
 </Project>

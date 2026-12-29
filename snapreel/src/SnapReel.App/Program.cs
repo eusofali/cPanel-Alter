@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using SnapReel.App.Tools;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -7,6 +9,7 @@ using System.Windows;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using SnapReel.Core;
+using SnapReel.App.Recording;
 using Forms = System.Windows.Forms;
 
 namespace SnapReel.App;
@@ -40,7 +43,10 @@ internal sealed class Controller : IDisposable
     private readonly Forms.NotifyIcon _tray;
     private readonly HotkeyService _hotkeys;
     private ToolbarWindow _toolbar;
+    private readonly EditorWindow _editor;
     private bool _busy;
+    private Window? _magnifier, _ruler, _autoCapture;
+    private readonly RecordingController _recording;
 
     public Controller(Application app)
     {
@@ -50,6 +56,9 @@ internal sealed class Controller : IDisposable
             e.Handled = true;
         };
 
+        _editor = new EditorWindow(_settings);
+        _recording = new RecordingController(_settings, SaveSettings, (title, text) =>
+            _tray?.ShowBalloonTip(6000, title, text, Forms.ToolTipIcon.Info));
         _toolbar = NewToolbar();
         _toolbar.Show();
 
@@ -57,10 +66,19 @@ internal sealed class Controller : IDisposable
         menu.Items.Add("Show panel", null, (_, _) => ShowToolbar());
         foreach (var mode in Enum.GetValues<CaptureMode>())
             menu.Items.Add($"Capture: {mode}", null, (_, _) => Capture(mode));
+        foreach (var (text, run) in ToolList())
+            menu.Items.Add(text, null, (_, _) => run());
+        menu.Items.Add("Record screen…", null, (_, _) => Record());
+        menu.Items.Add("Stop recording", null, (_, _) => _recording.Stop());
+        menu.Items.Add("Editor", null, (_, _) => _editor.Reveal());
+        menu.Items.Add("Open image…", null, (_, _) => { if (!_busy && !_editor.InDialog) _editor.OpenFile(); });
         menu.Items.Add("Settings", null, (_, _) => OpenSettings());
         menu.Items.Add("Exit", null, (_, _) =>
         {
+            if (_busy || !_editor.ConfirmExit()) return;
+            _recording.Stop(); // finishes the file before leaving
             _toolbar.Exiting = true;
+            _editor.Exiting = true;
             app.Shutdown();
         });
 
@@ -74,11 +92,154 @@ internal sealed class Controller : IDisposable
         };
         _tray.DoubleClick += (_, _) => ShowToolbar();
 
-        _hotkeys = new HotkeyService(Capture);
+        app.SessionEnding += (_, _) => _recording.Stop();
+        app.Exit += (_, _) => _recording.Stop();
+        _hotkeys = new HotkeyService();
         RegisterHotkeys();
     }
 
-    private ToolbarWindow NewToolbar() => new(_settings, Capture, OpenSettings, SaveSettings);
+    private ToolbarWindow NewToolbar() => new(_settings, Capture, OpenSettings, SaveSettings, Record, ToolList());
+
+    private List<(string, Action)> ToolList() => new()
+    {
+        ("Scrolling capture", ScrollingCapture),
+        ("Capture text", CaptureText),
+        ("Pick a colour", PickColor),
+        ("Magnifier", () => ShowSingle(ref _magnifier, () => new MagnifierWindow())),
+        ("Ruler", () => ShowSingle(ref _ruler, () => new RulerWindow())),
+        ("Auto capture…", AutoCapture),
+    };
+
+    private void ShowSingle(ref Window? window, Func<Window> create)
+    {
+        if (window is { IsLoaded: true })
+        {
+            window.Activate();
+            return;
+        }
+        window = create();
+        window.Show();
+    }
+
+    /// <summary>Runs one screen operation with SnapReel's own windows out of the way.</summary>
+    private async void Exclusive(Func<Task<Action?>> work)
+    {
+        if (_busy || _editor.InDialog) return;
+        _busy = true;
+        var restore = _toolbar.IsVisible;
+        var restoreEditor = _editor.IsVisible;
+        Action? after = null;
+        try
+        {
+            _toolbar.Hide();
+            _editor.Hide();
+            await Task.Delay(250);
+            after = await work();
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException
+                                      or COMException or InvalidOperationException or OutOfMemoryException or ArgumentException)
+        {
+            MessageBox.Show(e.Message, "SnapReel");
+        }
+        finally
+        {
+            if (restore) _toolbar.Show();
+            if (restoreEditor) _editor.Show();
+            _busy = false;
+        }
+        after?.Invoke(); // shows results once everything else is back
+    }
+
+    private PixelRect? ChooseArea(CaptureMode mode) =>
+        CaptureOverlay.SelectArea(Desktop.Grab(), mode, _settings, Desktop.Windows());
+
+    private void ScrollingCapture() => Exclusive(async () =>
+    {
+        if (ChooseArea(CaptureMode.Rectangle) is not { } area) return null;
+        if (area.Width < 40 || area.Height < 60)
+            return () => MessageBox.Show("Choose an area at least 40 × 60 pixels.", "SnapReel");
+        await Task.Delay(200);
+        var (image, warning) = await ScrollCapture.Run(area);
+        return () =>
+        {
+            if (_settings.Destination == Destination.Preview) _editor.AddCapture(image);
+            else Deliver(image);
+            if (warning != null) _tray.ShowBalloonTip(5000, "Scrolling capture", warning, Forms.ToolTipIcon.Warning);
+        };
+    });
+
+    private void CaptureText() => Exclusive(async () =>
+    {
+        var snapshot = Desktop.Grab();
+        var image = CaptureOverlay.Select(snapshot, CaptureMode.Rectangle, _settings, Desktop.Windows());
+        if (image is null) return null;
+        var text = await Ocr.Read(image);
+        return () =>
+        {
+            if (text.Length == 0) MessageBox.Show("No text was found in that area.", "SnapReel");
+            else Dialogs.Text(text);
+        };
+    });
+
+    private void PickColor() => Exclusive(() =>
+    {
+        var picker = new ColorPickerWindow(Desktop.Grab());
+        picker.ShowDialog();
+        Action? after = picker.Picked is { } hex
+            ? () =>
+            {
+                ToolWindows.SetClipboardText(hex);
+                _tray.ShowBalloonTip(3000, "Colour copied", hex, Forms.ToolTipIcon.Info);
+            }
+            : null;
+        return Task.FromResult(after);
+    });
+
+    private void AutoCapture()
+    {
+        if (_autoCapture is { IsLoaded: true })
+        {
+            _autoCapture.Activate();
+            return;
+        }
+        var window = new AutoCaptureDialog(_settings);
+        if (window.ShowDialog() != true) return;
+        SaveSettings();
+        Exclusive(() =>
+        {
+            PixelRect? area = window.FullScreen ? Desktop.VirtualBounds : ChooseArea(CaptureMode.Rectangle);
+            Action? after = area is { } chosen
+                ? () =>
+                {
+                    _autoCapture = new AutoCaptureWindow(_settings, chosen, _settings.AutoCaptureSeconds);
+                    _autoCapture.Show();
+                }
+                : null;
+            return Task.FromResult(after);
+        });
+    }
+
+    private void Record()
+    {
+        if (_recording.Active)
+        {
+            _recording.Stop();
+            return;
+        }
+        if (_busy || _editor.InDialog) return;
+        _busy = true;
+        var restore = _toolbar.IsVisible;
+        try
+        {
+            _toolbar.Hide();
+            _recording.Setup(() => _editor.Hide());
+        }
+        finally
+        {
+            if (restore) _toolbar.Show();
+            _busy = false;
+        }
+    }
 
     private void ShowToolbar()
     {
@@ -89,9 +250,19 @@ internal sealed class Controller : IDisposable
 
     private void RegisterHotkeys()
     {
-        var failed = _hotkeys.Register(_settings);
+        var failed = _hotkeys.Register(Hotkeys());
         if (failed.Count > 0)
             _tray.ShowBalloonTip(6000, "Some hotkeys are in use", string.Join("\n", failed), Forms.ToolTipIcon.Warning);
+    }
+
+    private IEnumerable<(string, string, Action)> Hotkeys()
+    {
+        foreach (var (mode, keys) in _settings.Hotkeys)
+            yield return (mode.ToString(), keys, () => Capture(mode));
+        yield return ("Start/stop recording", _settings.RecordHotkey, Record);
+        yield return ("Pause recording", _settings.PauseHotkey, _recording.TogglePause);
+        yield return ("Scrolling capture", _settings.ScrollHotkey, ScrollingCapture);
+        yield return ("Capture text", _settings.TextHotkey, CaptureText);
     }
 
     private void SaveSettings()
@@ -126,19 +297,32 @@ internal sealed class Controller : IDisposable
 
     private async void Capture(CaptureMode mode)
     {
-        if (_busy) return;
+        if (_busy || _editor.InDialog) return;
         _busy = true;
         var restore = _toolbar.IsVisible;
+        var restoreEditor = _editor.IsVisible;
         try
         {
             _toolbar.Hide();
+            _editor.Hide();
             await Task.Delay(250); // let the panel and tray menu disappear before the picture is taken
 
             var snapshot = Desktop.Grab();
             var image = mode == CaptureMode.FullScreen
                 ? snapshot.Image
                 : CaptureOverlay.Select(snapshot, mode, _settings, Desktop.Windows());
-            if (image != null) Deliver(image);
+            if (image != null)
+            {
+                if (_settings.Destination == Destination.Preview)
+                {
+                    restoreEditor = false;
+                    _editor.AddCapture(image);
+                }
+                else
+                {
+                    Deliver(image);
+                }
+            }
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException
                                       or UnauthorizedAccessException or COMException or InvalidOperationException
@@ -149,6 +333,7 @@ internal sealed class Controller : IDisposable
         finally
         {
             if (restore) _toolbar.Show();
+            if (restoreEditor) _editor.Show();
             _busy = false;
         }
     }
@@ -165,16 +350,12 @@ internal sealed class Controller : IDisposable
                 var path = ImageOutput.AutoSave(image, _settings);
                 _tray.ShowBalloonTip(3000, "Capture saved", path, Forms.ToolTipIcon.Info);
                 break;
-            default:
-                var preview = new PreviewWindow(image, _settings);
-                preview.Show();
-                preview.Activate();
-                break;
         }
     }
 
     public void Dispose()
     {
+        _recording.Stop();
         _hotkeys.Dispose();
         _tray.Visible = false;
         _tray.Dispose();

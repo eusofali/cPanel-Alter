@@ -33,6 +33,7 @@ internal sealed class CaptureOverlay : Window
     private PixelPoint? _pending;
     private PixelRect _selection;
     private BitmapSource? _result;
+    private PixelRect _area;
 
     private CaptureOverlay(Snapshot snapshot, CaptureMode mode, Settings settings, List<WindowInfo> windows)
     {
@@ -83,6 +84,14 @@ internal sealed class CaptureOverlay : Window
         var overlay = new CaptureOverlay(snapshot, mode, settings, windows);
         overlay.ShowDialog();
         return overlay._result;
+    }
+
+    /// <summary>Lets the user pick an area of the screen; returns null when cancelled.</summary>
+    public static PixelRect? SelectArea(Snapshot snapshot, CaptureMode mode, Settings settings, List<WindowInfo> windows)
+    {
+        var overlay = new CaptureOverlay(snapshot, mode, settings, windows);
+        overlay.ShowDialog();
+        return overlay._result is null ? null : overlay._area;
     }
 
     private void Place()
@@ -164,6 +173,7 @@ internal sealed class CaptureOverlay : Window
 
         var r = _selection.Intersect(_snapshot.Bounds);
         if (r.IsEmpty) return;
+        _area = r;
         _result = _mode == CaptureMode.Freehand ? ImageOutput.Mask(_snapshot.Crop(r), _path, r) : _snapshot.Crop(r);
         Close();
     }
