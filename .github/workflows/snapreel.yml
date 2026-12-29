@@ -29,28 +29,69 @@ jobs:
         run: |
           $p = Start-Process publish/SnapReel.exe -ArgumentList '--selftest', 'selftest' -Wait -PassThru
           if (Test-Path selftest/selftest.log) {
-            Get-Content selftest/selftest.log | ForEach-Object { if ($_ -match "^(PASS|FAIL)") { "::notice::$_" } else { $_ } }
+            Get-Content selftest/selftest.log
+            "::notice title=results::" + ((Get-Content selftest/selftest.log | Where-Object { $_ -match "^(PASS|FAIL)" }) -join "%0A")
           }
           exit $p.ExitCode
-      - name: TEMP show screenshots
+      - name: TEMP show ui-editor
         if: always()
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Drawing
-          foreach ($n in 'ui-editor','ui-panel') {
-            if (!(Test-Path "selftest/$n.png")) { continue }
-            $img = [System.Drawing.Image]::FromFile((Resolve-Path "selftest/$n.png"))
-            $w = [Math]::Min(760, $img.Width); $h = [int]($img.Height * $w / $img.Width)
+          $img = [System.Drawing.Image]::FromFile((Resolve-Path "selftest/ui-editor.png"))
+          $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+          foreach ($try in @(@(900,60), @(760,55), @(700,45), @(620,40), @(540,35))) {
+            $w = [Math]::Min($try[0], $img.Width); $h = [int]($img.Height * $w / $img.Width)
             $bmp = New-Object System.Drawing.Bitmap $img, $w, $h
-            $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
             $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
-            $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality, [long]60)
+            $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality, [long]$try[1])
             $ms = New-Object System.IO.MemoryStream
             $bmp.Save($ms, $codec, $ep)
             $b = [Convert]::ToBase64String($ms.ToArray())
-            for ($i = 0; $i * 60000 -lt $b.Length -and $i -lt 9; $i++) {
-              "::notice title=$n-$i::" + $b.Substring($i * 60000, [Math]::Min(60000, $b.Length - $i * 60000))
-            }
+            if ($b.Length -le 40000) { break }
+          }
+          for ($i = 0; $i * 4000 -lt $b.Length -and $i -lt 10; $i++) {
+            "::notice title=ui-editor-$i::" + $b.Substring($i * 4000, [Math]::Min(4000, $b.Length - $i * 4000))
+          }
+      - name: TEMP show ui-panel
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $img = [System.Drawing.Image]::FromFile((Resolve-Path "selftest/ui-panel.png"))
+          $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+          foreach ($try in @(@(900,60), @(760,55), @(700,45), @(620,40), @(540,35))) {
+            $w = [Math]::Min($try[0], $img.Width); $h = [int]($img.Height * $w / $img.Width)
+            $bmp = New-Object System.Drawing.Bitmap $img, $w, $h
+            $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
+            $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality, [long]$try[1])
+            $ms = New-Object System.IO.MemoryStream
+            $bmp.Save($ms, $codec, $ep)
+            $b = [Convert]::ToBase64String($ms.ToArray())
+            if ($b.Length -le 40000) { break }
+          }
+          for ($i = 0; $i * 4000 -lt $b.Length -and $i -lt 10; $i++) {
+            "::notice title=ui-panel-$i::" + $b.Substring($i * 4000, [Math]::Min(4000, $b.Length - $i * 4000))
+          }
+      - name: TEMP show editor-export
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $img = [System.Drawing.Image]::FromFile((Resolve-Path "selftest/editor-export.png"))
+          $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+          foreach ($try in @(@(900,60), @(760,55), @(700,45), @(620,40), @(540,35))) {
+            $w = [Math]::Min($try[0], $img.Width); $h = [int]($img.Height * $w / $img.Width)
+            $bmp = New-Object System.Drawing.Bitmap $img, $w, $h
+            $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
+            $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality, [long]$try[1])
+            $ms = New-Object System.IO.MemoryStream
+            $bmp.Save($ms, $codec, $ep)
+            $b = [Convert]::ToBase64String($ms.ToArray())
+            if ($b.Length -le 40000) { break }
+          }
+          for ($i = 0; $i * 4000 -lt $b.Length -and $i -lt 10; $i++) {
+            "::notice title=editor-export-$i::" + $b.Substring($i * 4000, [Math]::Min(4000, $b.Length - $i * 4000))
           }
       - uses: actions/upload-artifact@v4
         if: success()
