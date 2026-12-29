@@ -53,6 +53,14 @@ public sealed class Stitcher
             var telling = Enumerable.Range(header + 1, Math.Max(0, bottom - header - 1)).Count(y => after[y] != after[y - 1]);
             var differing = Enumerable.Range(0, _height).Where(y => before[y] != after[y]).ToList();
             Detail = $"header {header} footer {footer} telling {telling} best {string.Join(" ", moved)} differing {differing.Count} from {differing.First()} to {differing.Last()}";
+            var s0 = moved.First().s;
+            var bad = Enumerable.Range(header, bottom - header - s0).Where(y => after[y] != before[y + s0]).ToList();
+            Detail += $" | unmatched rows at {s0}: {bad.Count}: " + string.Join(" ", bad.Take(40).Select(y =>
+            {
+                var xs = Enumerable.Range(0, _compared / 4).Where(x => BitConverter.ToInt32(next, y * _stride + x * 4) != BitConverter.ToInt32(_previous, (y + s0) * _stride + x * 4)).ToList();
+                var max = xs.Max(x => Enumerable.Range(0, 3).Max(c => Math.Abs(next[y * _stride + x * 4 + c] - _previous[(y + s0) * _stride + x * 4 + c])));
+                return $"{y}:{xs.Count}px[{xs.First()}-{xs.Last()}]d{max}";
+            }));
             return Step.Lost;
         }
 
