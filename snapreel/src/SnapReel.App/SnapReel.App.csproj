@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>snapreel.ico</ApplicationIcon>
+    <AssemblyName>SnapReel</AssemblyName>
+    <RootNamespace>SnapReel.App</RootNamespace>
+    <Version>0.1.0</Version>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- DPI awareness is declared in app.manifest, which covers WPF and WinForms alike. -->
+    <NoWarn>WFAC010</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="snapreel.ico" />
+    <ProjectReference Include="../SnapReel.Core/SnapReel.Core.csproj" />
+  </ItemGroup>
+</Project>

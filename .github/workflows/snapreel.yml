@@ -1,0 +1,44 @@
+name: SnapReel
+
+on:
+  push:
+    paths: ["snapreel/**", ".github/workflows/snapreel.yml"]
+  pull_request:
+    paths: ["snapreel/**", ".github/workflows/snapreel.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: snapreel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet test tests/SnapReel.Core.Tests -c Release
+      - run: dotnet publish src/SnapReel.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
+      - name: Capture self-test on the Windows desktop
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $p = Start-Process publish/SnapReel.exe -ArgumentList '--selftest', 'selftest' -Wait -PassThru
+          if (Test-Path selftest/selftest.log) {
+            Get-Content selftest/selftest.log | ForEach-Object { if ($_ -match "^(PASS|FAIL)") { "::notice::$_" } else { $_ } }
+          }
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: SnapReel-win-x64
+          path: snapreel/publish/SnapReel.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest
+          path: snapreel/selftest

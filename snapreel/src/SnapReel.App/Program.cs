@@ -1,0 +1,182 @@
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using SnapReel.Core;
+using Forms = System.Windows.Forms;
+
+namespace SnapReel.App;
+
+internal static class Program
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        if (args.Length == 2 && args[0] == "--selftest") return SelfTest.Run(args[1]);
+
+        using var mutex = new Mutex(true, "SnapReel.SingleInstance", out var first);
+        if (!first)
+        {
+            MessageBox.Show("SnapReel is already running. Look for its icon near the clock.", "SnapReel");
+            return 0;
+        }
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        using var controller = new Controller(app);
+        return app.Run();
+    }
+}
+
+/// <summary>Owns the toolbar, tray icon and hotkeys, and runs captures.</summary>
+internal sealed class Controller : IDisposable
+{
+    private static readonly string SettingsPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SnapReel", "settings.json");
+
+    private readonly Settings _settings = Settings.Load(SettingsPath);
+    private readonly Forms.NotifyIcon _tray;
+    private readonly HotkeyService _hotkeys;
+    private ToolbarWindow _toolbar;
+    private bool _busy;
+
+    public Controller(Application app)
+    {
+        app.DispatcherUnhandledException += (_, e) =>
+        {
+            MessageBox.Show(e.Exception.Message, "SnapReel");
+            e.Handled = true;
+        };
+
+        _toolbar = NewToolbar();
+        _toolbar.Show();
+
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("Show panel", null, (_, _) => ShowToolbar());
+        foreach (var mode in Enum.GetValues<CaptureMode>())
+            menu.Items.Add($"Capture: {mode}", null, (_, _) => Capture(mode));
+        menu.Items.Add("Settings", null, (_, _) => OpenSettings());
+        menu.Items.Add("Exit", null, (_, _) =>
+        {
+            _toolbar.Exiting = true;
+            app.Shutdown();
+        });
+
+        using var icon = Application.GetResourceStream(new Uri("pack://application:,,,/SnapReel;component/snapreel.ico"))!.Stream;
+        _tray = new Forms.NotifyIcon
+        {
+            Icon = new System.Drawing.Icon(icon),
+            Text = "SnapReel",
+            Visible = true,
+            ContextMenuStrip = menu,
+        };
+        _tray.DoubleClick += (_, _) => ShowToolbar();
+
+        _hotkeys = new HotkeyService(Capture);
+        RegisterHotkeys();
+    }
+
+    private ToolbarWindow NewToolbar() => new(_settings, Capture, OpenSettings, SaveSettings);
+
+    private void ShowToolbar()
+    {
+        _toolbar.Show();
+        _toolbar.WindowState = WindowState.Normal;
+        _toolbar.Activate();
+    }
+
+    private void RegisterHotkeys()
+    {
+        var failed = _hotkeys.Register(_settings);
+        if (failed.Count > 0)
+            _tray.ShowBalloonTip(6000, "Some hotkeys are in use", string.Join("\n", failed), Forms.ToolTipIcon.Warning);
+    }
+
+    private void SaveSettings()
+    {
+        try { _settings.Save(SettingsPath); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show("Settings could not be saved: " + e.Message, "SnapReel");
+        }
+    }
+
+    private void OpenSettings()
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            if (new SettingsWindow(_settings).ShowDialog() != true) return;
+            SaveSettings();
+            RegisterHotkeys();
+            var visible = _toolbar.IsVisible;
+            _toolbar.Exiting = true;
+            _toolbar.Close();
+            _toolbar = NewToolbar(); // tooltips show the new hotkeys
+            if (visible) _toolbar.Show();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async void Capture(CaptureMode mode)
+    {
+        if (_busy) return;
+        _busy = true;
+        var restore = _toolbar.IsVisible;
+        try
+        {
+            _toolbar.Hide();
+            await Task.Delay(250); // let the panel and tray menu disappear before the picture is taken
+
+            var snapshot = Desktop.Grab();
+            var image = mode == CaptureMode.FullScreen
+                ? snapshot.Image
+                : CaptureOverlay.Select(snapshot, mode, _settings, Desktop.Windows());
+            if (image != null) Deliver(image);
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException
+                                      or UnauthorizedAccessException or COMException or InvalidOperationException
+                                      or OutOfMemoryException or ArgumentException)
+        {
+            MessageBox.Show("The capture failed: " + e.Message, "SnapReel");
+        }
+        finally
+        {
+            if (restore) _toolbar.Show();
+            _busy = false;
+        }
+    }
+
+    private void Deliver(BitmapSource image)
+    {
+        switch (_settings.Destination)
+        {
+            case Destination.Clipboard:
+                ImageOutput.Copy(image);
+                _tray.ShowBalloonTip(2000, "SnapReel", "Capture copied to the clipboard", Forms.ToolTipIcon.Info);
+                break;
+            case Destination.SaveFile:
+                var path = ImageOutput.AutoSave(image, _settings);
+                _tray.ShowBalloonTip(3000, "Capture saved", path, Forms.ToolTipIcon.Info);
+                break;
+            default:
+                var preview = new PreviewWindow(image, _settings);
+                preview.Show();
+                preview.Activate();
+                break;
+        }
+    }
+
+    public void Dispose()
+    {
+        _hotkeys.Dispose();
+        _tray.Visible = false;
+        _tray.Dispose();
+    }
+}
