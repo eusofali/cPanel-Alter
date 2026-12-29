@@ -13,6 +13,8 @@ public sealed class Stitcher
 
     public enum Step { Added, Unchanged, Lost }
 
+    public string Detail { get; private set; } = "";
+
     public Stitcher(byte[] first, int width, int height)
     {
         _width = width;
@@ -43,7 +45,16 @@ public sealed class Stitcher
         }
         var bottom = _height - footer;
         var shift = FindShift(before, after, header, bottom);
-        if (shift <= 0) return Step.Lost;
+        if (shift <= 0)
+        {
+            var moved = Enumerable.Range(1, _height - 1).Select(s =>
+                (s, n: Enumerable.Range(header, Math.Max(0, bottom - header - s)).Count(y => after[y] != after[y - 1] && after[y] == before[y + s])))
+                .OrderByDescending(t => t.n).Take(3);
+            var telling = Enumerable.Range(header + 1, Math.Max(0, bottom - header - 1)).Count(y => after[y] != after[y - 1]);
+            var differing = Enumerable.Range(0, _height).Where(y => before[y] != after[y]).ToList();
+            Detail = $"header {header} footer {footer} telling {telling} best {string.Join(" ", moved)} differing {differing.Count} from {differing.First()} to {differing.Last()}";
+            return Step.Lost;
+        }
 
         if (_header < 0)
         {

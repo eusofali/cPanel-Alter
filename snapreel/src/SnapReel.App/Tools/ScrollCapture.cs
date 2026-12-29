@@ -37,7 +37,7 @@ internal static class ScrollCapture
             if (result == Stitcher.Step.Unchanged) break; // reached the end
             if (result == Stitcher.Step.Lost)
             {
-                warning = "Stopped early: the next part could not be matched to the one before.";
+                warning = "Stopped early: the next part could not be matched to the one before. " + stitcher.Detail;
                 break;
             }
             if (stitcher.Height >= MaxHeight)

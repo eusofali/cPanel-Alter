@@ -116,14 +116,15 @@ internal static class SelfTest
         Check("formats", () =>
         {
             var crop = snapshot.Crop(bounds);
-            foreach (var format in Enum.GetValues<ImageFormatKind>())
+            // PDF is checked with Windows' PDF reader in the tools test.
+            foreach (var format in Enum.GetValues<ImageFormatKind>().Where(f => f != ImageFormatKind.Pdf))
             {
                 var path = Path.Combine(folder, "format." + format.Extension());
                 ImageOutput.Save(crop, path);
                 var decoded = BitmapDecoder.Create(new Uri(Path.GetFullPath(path)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
                 if (decoded.Frames[0].PixelWidth != crop.PixelWidth) throw new InvalidOperationException($"{format} is damaged");
             }
-            return "png, jpg, bmp, gif";
+            return "png, jpg, bmp, gif, tif";
         });
 
         Check("clipboard", () =>

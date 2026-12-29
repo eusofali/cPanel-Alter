@@ -73,7 +73,7 @@ internal static class ToolsTest
         check("text recognition", () =>
         {
             var text = Await(Ocr.Read(sample));
-            Require(text.Contains("SnapReel", StringComparison.OrdinalIgnoreCase) && text.Contains("12345"), "read: " + text);
+            Require(text.Contains("reads text", StringComparison.OrdinalIgnoreCase) && text.Contains("12345"), "read: " + text);
             return text.Replace("\r\n", " | ");
         });
 
