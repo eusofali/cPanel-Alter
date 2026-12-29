@@ -22,6 +22,10 @@ public sealed class Settings
     public bool RecordClicks { get; set; } = true;
     public string RecordHotkey { get; set; } = "Ctrl+Shift+F9";
     public string PauseHotkey { get; set; } = "Ctrl+Shift+F10";
+    public string ScrollHotkey { get; set; } = "Ctrl+Shift+F7";
+    public string TextHotkey { get; set; } = "Ctrl+Shift+F8";
+    public int AutoCaptureSeconds { get; set; } = 10;
+    public string Watermark { get; set; } = "";
     public Dictionary<CaptureMode, string> Hotkeys { get; set; } = DefaultHotkeys();
 
     public static Dictionary<CaptureMode, string> DefaultHotkeys() => new()
@@ -53,6 +57,10 @@ public sealed class Settings
         s.RecordFps = Math.Clamp(s.RecordFps, 5, 60);
         s.RecordHotkey ??= "";
         s.PauseHotkey ??= "";
+        s.ScrollHotkey ??= "";
+        s.TextHotkey ??= "";
+        s.Watermark ??= "";
+        s.AutoCaptureSeconds = Math.Clamp(s.AutoCaptureSeconds, 1, 86400);
         if (s.FixedWidth < 1) s.FixedWidth = 800;
         if (s.FixedHeight < 1) s.FixedHeight = 600;
         return s;

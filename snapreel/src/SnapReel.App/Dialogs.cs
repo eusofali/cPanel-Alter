@@ -28,6 +28,40 @@ internal static class Dialogs
         return window;
     }
 
+    public static string? AskText(Window owner, string title, string label, string initial)
+    {
+        var box = new TextBox { Text = initial, Width = 300, Margin = new Thickness(3), Padding = new Thickness(3) };
+        var panel = new StackPanel();
+        panel.Children.Add(Theme.Label(label));
+        panel.Children.Add(box);
+        var window = Make(owner, title, panel, () => box.Text.Trim().Length > 0);
+        window.Loaded += (_, _) => { box.Focus(); box.SelectAll(); };
+        return window.ShowDialog() == true ? box.Text.Trim() : null;
+    }
+
+    /// <summary>Shows recognised text, ready to correct and copy.</summary>
+    public static Window Text(string text)
+    {
+        var box = new TextBox
+        {
+            Text = text, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(8),
+        };
+        var window = new Window { Title = "SnapReel: text", Width = 520, Height = 380, Topmost = true, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        Theme.Apply(window);
+        var copy = Theme.Flat("Copy all");
+        copy.HorizontalAlignment = HorizontalAlignment.Right;
+        copy.Click += (_, _) => { Tools.ToolWindows.SetClipboardText(box.Text); copy.Content = "Copied"; };
+        var dock = new DockPanel();
+        DockPanel.SetDock(copy, Dock.Bottom);
+        dock.Children.Add(copy);
+        dock.Children.Add(box);
+        window.Content = dock;
+        window.Show();
+        window.Activate();
+        return window;
+    }
+
     public static (int Width, int Height)? Resize(Window owner, int width, int height)
     {
         var w = new TextBox { Text = width.ToString(), Width = 90, Margin = new Thickness(3) };

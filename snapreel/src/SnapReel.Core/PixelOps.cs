@@ -18,6 +18,20 @@ public static class PixelOps
         }
     }
 
+    /// <summary>Makes a BGRA picture fade to transparent over <paramref name="band"/> pixels at every edge.</summary>
+    public static void FadeEdges(byte[] pixels, int width, int height, int band)
+    {
+        band = Math.Max(1, band);
+        for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++)
+        {
+            var edge = Math.Min(Math.Min(x, width - 1 - x), Math.Min(y, height - 1 - y));
+            if (edge >= band) continue;
+            var i = (y * width + x) * 4 + 3;
+            pixels[i] = (byte)(pixels[i] * (edge + 1) / (band + 1));
+        }
+    }
+
     public static byte[] Sharpen(byte[] source, int width, int height)
     {
         var result = (byte[])source.Clone();

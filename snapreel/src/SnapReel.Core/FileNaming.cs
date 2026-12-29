@@ -19,7 +19,7 @@ public static class FileNaming
     }
 }
 
-public enum ImageFormatKind { Png, Jpeg, Bmp, Gif }
+public enum ImageFormatKind { Png, Jpeg, Bmp, Gif, Tiff, Pdf }
 
 public static class ImageFormatKindExtensions
 {
@@ -28,6 +28,8 @@ public static class ImageFormatKindExtensions
         ImageFormatKind.Jpeg => "jpg",
         ImageFormatKind.Bmp => "bmp",
         ImageFormatKind.Gif => "gif",
+        ImageFormatKind.Tiff => "tif",
+        ImageFormatKind.Pdf => "pdf",
         _ => "png",
     };
 
@@ -36,6 +38,8 @@ public static class ImageFormatKindExtensions
         ".jpg" or ".jpeg" => ImageFormatKind.Jpeg,
         ".bmp" => ImageFormatKind.Bmp,
         ".gif" => ImageFormatKind.Gif,
+        ".tif" or ".tiff" => ImageFormatKind.Tiff,
+        ".pdf" => ImageFormatKind.Pdf,
         _ => ImageFormatKind.Png,
     };
 }

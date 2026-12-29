@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -14,7 +15,7 @@ internal sealed class ToolbarWindow : Window
     /// <summary>Set when the application is really exiting; otherwise closing only hides to the tray.</summary>
     public bool Exiting { get; set; }
 
-    public ToolbarWindow(Settings settings, Action<CaptureMode> capture, Action openSettings, Action destinationChanged, Action record)
+    public ToolbarWindow(Settings settings, Action<CaptureMode> capture, Action openSettings, Action destinationChanged, Action record, IReadOnlyList<(string Text, Action Run)> tools)
     {
         Theme.Apply(this);
         Title = "SnapReel";
@@ -53,12 +54,24 @@ internal sealed class ToolbarWindow : Window
             destinationChanged();
         };
 
+        var more = Theme.Flat("Tools ▾", "Scrolling capture, text, colour picker, magnifier, ruler and more");
+        var menu = new ContextMenu { PlacementTarget = more };
+        foreach (var (text, run) in tools)
+        {
+            var item = new MenuItem { Header = text };
+            item.Click += (_, _) => run();
+            menu.Items.Add(item);
+        }
+        more.Click += (_, _) => menu.IsOpen = true;
+
         var options = Theme.Flat("Settings");
         options.Click += (_, _) => openSettings();
 
         var bottom = new DockPanel();
         DockPanel.SetDock(options, Dock.Right);
         bottom.Children.Add(options);
+        DockPanel.SetDock(more, Dock.Right);
+        bottom.Children.Add(more);
         var send = new StackPanel { Orientation = Orientation.Horizontal };
         send.Children.Add(Theme.Label("Send to"));
         send.Children.Add(_destination);

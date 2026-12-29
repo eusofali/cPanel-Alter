@@ -56,6 +56,11 @@ internal sealed class SettingsWindow : Window
         Row("Hotkey: start/stop recording", recordKey);
         Row("Hotkey: pause recording", pauseKey);
 
+        var scrollKey = Box(settings.ScrollHotkey);
+        var textKey = Box(settings.TextHotkey);
+        Row("Hotkey: scrolling capture", scrollKey);
+        Row("Hotkey: capture text", textKey);
+
         var error = Theme.Label("");
         error.TextWrapping = TextWrapping.Wrap;
         var ok = Theme.Flat("Save");
@@ -69,7 +74,7 @@ internal sealed class SettingsWindow : Window
                 error.Text = "Width and height must be whole numbers above zero.";
                 return;
             }
-            var bad = keys.Values.Append(recordKey).Append(pauseKey)
+            var bad = keys.Values.Append(recordKey).Append(pauseKey).Append(scrollKey).Append(textKey)
                 .Where(k => k.Text.Trim().Length > 0 && !Hotkey.TryParse(k.Text, out _)).ToList();
             if (bad.Count > 0)
             {
@@ -80,6 +85,8 @@ internal sealed class SettingsWindow : Window
             settings.Format = (ImageFormatKind)format.SelectedItem;
             settings.FixedWidth = w;
             settings.FixedHeight = h;
+            settings.ScrollHotkey = scrollKey.Text.Trim();
+            settings.TextHotkey = textKey.Text.Trim();
             settings.RecordHotkey = recordKey.Text.Trim();
             settings.PauseHotkey = pauseKey.Text.Trim();
             foreach (var (mode, box) in keys) settings.Hotkeys[mode] = box.Text.Trim();
@@ -95,6 +102,8 @@ internal sealed class SettingsWindow : Window
         root.Children.Add(error);
         buttons.Margin = new Thickness(12);
         root.Children.Add(buttons);
-        Content = root;
+        // The list is taller than small screens.
+        Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        MaxHeight = SystemParameters.WorkArea.Height;
     }
 }

@@ -11,6 +11,8 @@ using SnapReel.Core;
 namespace SnapReel.App;
 
 /// <summary>The picture and what is drawn on it. Immutable, so undo simply returns to an earlier one.</summary>
+internal enum PictureEffect { DropShadow, Frame, TornEdge, FadeEdge, Caption, Watermark }
+
 internal sealed record Picture(BitmapSource Image, IReadOnlyList<Annotation> Items);
 
 /// <summary>Draws a picture. The screen and the exported file share this code, so they always match.</summary>
@@ -185,6 +187,100 @@ internal static class Images
         var pixels = Pixels(p.Image);
         PixelOps.Adjust(pixels, brightness, contrast);
         return p with { Image = FromPixels(pixels, p.Image.PixelWidth, p.Image.PixelHeight) };
+    }
+
+    /// <summary>A scaled copy with transparency filled in white.</summary>
+    public static BitmapSource OnWhite(BitmapSource image, double scale = 1)
+    {
+        int width = Math.Max(1, (int)(image.PixelWidth * scale)), height = Math.Max(1, (int)(image.PixelHeight * scale));
+        return Compose(width, height, dc =>
+        {
+            dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, width, height));
+            dc.DrawImage(image, new Rect(0, 0, width, height));
+        });
+    }
+
+    private static BitmapSource Compose(int width, int height, Action<DrawingContext> draw)
+    {
+        var visual = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
+        using (var dc = visual.RenderOpen()) draw(dc);
+        var target = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        target.Render(visual);
+        target.Freeze();
+        return Normalize(target);
+    }
+
+    /// <summary>
+    /// Decorates the finished picture. Drawn objects become part of it, so undo is the way back.
+    /// </summary>
+    public static Picture Apply(Picture p, PictureEffect effect, string text = "")
+    {
+        var image = Renderer.Flatten(p);
+        int w = image.PixelWidth, h = image.PixelHeight;
+        var all = new Rect(0, 0, w, h);
+        BitmapSource result;
+        switch (effect)
+        {
+            case PictureEffect.DropShadow:
+                const int reach = 14;
+                result = Compose(w + reach * 2, h + reach * 2, dc =>
+                {
+                    for (var i = reach; i > 0; i--)
+                        dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(9, 0, 0, 0)), null,
+                            new Rect(reach - i + 4, reach - i + 4, w + i * 2, h + i * 2), i, i);
+                    dc.DrawImage(image, new Rect(reach - 2, reach - 2, w, h));
+                });
+                break;
+            case PictureEffect.Frame:
+                result = Compose(w + 24, h + 24, dc =>
+                {
+                    dc.DrawRectangle(Brushes.White, new Pen(Brushes.DimGray, 2), new Rect(1, 1, w + 22, h + 22));
+                    dc.DrawImage(image, new Rect(12, 12, w, h));
+                });
+                break;
+            case PictureEffect.TornEdge:
+                var random = new Random(w * 31 + h);
+                var outline = new List<Point> { new(0, 0), new(w, 0) };
+                for (var x = w; x > 0; x -= 9) outline.Add(new Point(x, h - random.Next(0, Math.Min(14, h / 2 + 1))));
+                outline.Add(new Point(0, h - 6));
+                result = Compose(w, h, dc =>
+                {
+                    dc.PushClip(Shapes.Polygon(outline));
+                    dc.DrawImage(image, all);
+                });
+                break;
+            case PictureEffect.FadeEdge:
+                var pixels = Pixels(image);
+                PixelOps.FadeEdges(pixels, w, h, Math.Min(24, Math.Min(w, h) / 4));
+                result = FromPixels(pixels, w, h);
+                break;
+            case PictureEffect.Caption:
+                var caption = Renderer.Format(text, Math.Clamp(w / 36.0, 14, 36), Brushes.Black);
+                caption.MaxTextWidth = Math.Max(1, w - 16);
+                caption.TextAlignment = TextAlignment.Center;
+                var band = (int)Math.Ceiling(caption.Height) + 16;
+                result = Compose(w, h + band, dc =>
+                {
+                    dc.DrawRectangle(Brushes.White, null, new Rect(0, h, w, band));
+                    dc.DrawImage(image, all);
+                    dc.DrawText(caption, new Point(8, h + 8));
+                });
+                break;
+            default: // watermark, bottom right
+                var size = Math.Clamp(w / 28.0, 14, 48);
+                var light = Renderer.Format(text, size, new SolidColorBrush(Color.FromArgb(150, 255, 255, 255)));
+                var dark = Renderer.Format(text, size, new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)));
+                var at = new Point(Math.Max(0, w - light.Width - 14), Math.Max(0, h - light.Height - 10));
+                result = Compose(w, h, dc =>
+                {
+                    dc.DrawImage(image, all);
+                    dc.DrawText(dark, at + new Vector(1.5, 1.5)); // readable on light and dark pictures
+                    dc.DrawText(light, at);
+                });
+                break;
+        }
+        return new Picture(result, new List<Annotation>());
     }
 
     public static Picture Sharpen(Picture p)

@@ -45,17 +45,38 @@ internal static class ImageOutput
     public static void Save(BitmapSource image, string path)
     {
         var format = ImageFormatKindExtensions.FromPath(path);
+        if (format == ImageFormatKind.Pdf)
+        {
+            SavePdf(new[] { image }, path);
+            return;
+        }
         BitmapEncoder encoder = format switch
         {
             ImageFormatKind.Jpeg => new JpegBitmapEncoder { QualityLevel = 92 },
             ImageFormatKind.Bmp => new BmpBitmapEncoder(),
             ImageFormatKind.Gif => new GifBitmapEncoder(),
+            ImageFormatKind.Tiff => new TiffBitmapEncoder { Compression = TiffCompressOption.Zip },
             _ => new PngBitmapEncoder(),
         };
-        encoder.Frames.Add(BitmapFrame.Create(format == ImageFormatKind.Png ? image : OnWhite(image)));
+        encoder.Frames.Add(BitmapFrame.Create(format is ImageFormatKind.Png or ImageFormatKind.Tiff ? image : OnWhite(image)));
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         using var stream = File.Create(path);
         encoder.Save(stream);
+    }
+
+    public static void SavePdf(IEnumerable<BitmapSource> images, string path)
+    {
+        var pages = images.Select(image =>
+        {
+            var encoder = new JpegBitmapEncoder { QualityLevel = 92 };
+            encoder.Frames.Add(BitmapFrame.Create(new FormatConvertedBitmap(OnWhite(image), PixelFormats.Bgr24, null, 0)));
+            using var jpeg = new MemoryStream();
+            encoder.Save(jpeg);
+            return new PdfImage(jpeg.ToArray(), image.PixelWidth, image.PixelHeight);
+        }).ToList();
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        using var stream = File.Create(path);
+        PdfWriter.Write(stream, pages);
     }
 
     public static string AutoSave(BitmapSource image, Settings settings)

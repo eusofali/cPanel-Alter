@@ -65,6 +65,22 @@ internal sealed class EditorWindow : Window
         Command(files, "Rotate right", null, () => Edit(p => Images.Rotate(p, true)));
         Command(files, "Brightness…", "Brightness and contrast", Adjust);
         Command(files, "Sharpen", null, () => Edit(Images.Sharpen));
+        Button? effects = null;
+        effects = Command(files, "Effects ▾", "Shadow, frame, edges, caption and watermark", () => Menu(effects!,
+            ("Drop shadow", () => Edit(p => Images.Apply(p, PictureEffect.DropShadow))),
+            ("Frame", () => Edit(p => Images.Apply(p, PictureEffect.Frame))),
+            ("Torn bottom edge", () => Edit(p => Images.Apply(p, PictureEffect.TornEdge))),
+            ("Faded edges", () => Edit(p => Images.Apply(p, PictureEffect.FadeEdge))),
+            ("Caption…", () => AddText(PictureEffect.Caption)),
+            ("Watermark…", () => AddText(PictureEffect.Watermark))));
+        Command(files, "Read text", "Recognise the text in this picture", ReadText);
+        Command(files, "Pin", "Keep this picture on top of other windows", () =>
+        {
+            if (Active is not { } view) return;
+            view.FinishText();
+            new Tools.PinWindow(Renderer.Flatten(view.Picture)).Show();
+        });
+        Command(files, "All tabs to PDF…", "One page for each open picture", SaveAllAsPdf);
         Command(files, "Zoom −", null, () => ZoomBy(1 / 1.25));
         Command(files, "100%", null, () => { if (Active is { } d) d.Zoom = 1; });
         Command(files, "Zoom +", null, () => ZoomBy(1.25));
@@ -250,6 +266,70 @@ internal sealed class EditorWindow : Window
         });
     }
 
+    private static void Menu(Button owner, params (string Text, Action Run)[] items)
+    {
+        var menu = new ContextMenu { PlacementTarget = owner, Placement = PlacementMode.Bottom };
+        foreach (var (text, run) in items)
+        {
+            var item = new MenuItem { Header = text };
+            item.Click += (_, _) => run();
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    private void AddText(PictureEffect effect)
+    {
+        if (Active is null) return;
+        var watermark = effect == PictureEffect.Watermark;
+        var text = Modal(() => Dialogs.AskText(this, watermark ? "Watermark" : "Caption",
+            watermark ? "Text for the bottom-right corner" : "Text shown under the picture", watermark ? _settings.Watermark : ""));
+        if (text is null) return;
+        if (watermark) _settings.Watermark = text; // offered again next time
+        Edit(p => Images.Apply(p, effect, text));
+    }
+
+    private async void ReadText()
+    {
+        if (Active is not { } view) return;
+        view.FinishText();
+        _status.Text = "Reading text…";
+        try
+        {
+            var text = await Tools.Ocr.Read(Renderer.Flatten(view.Picture));
+            if (text.Length == 0) _status.Text = "No text was found.";
+            else
+            {
+                Dialogs.Text(text);
+                Sync();
+            }
+        }
+        catch (Exception e) when (e is InvalidOperationException or COMException or ArgumentException)
+        {
+            Sync();
+            Modal(() => MessageBox.Show(this, e.Message, "SnapReel"));
+        }
+    }
+
+    private void SaveAllAsPdf()
+    {
+        var views = _tabs.Items.OfType<TabItem>().Select(t => t.Content).OfType<DocumentView>().ToList();
+        if (views.Count == 0) return;
+        views.ForEach(v => v.FinishText());
+        var dialog = new SaveFileDialog { Filter = "PDF document|*.pdf", FileName = "SnapReel.pdf" };
+        if (!Modal(() => dialog.ShowDialog(this) == true)) return;
+        Try(() =>
+        {
+            ImageOutput.SavePdf(views.Select(v => Renderer.Flatten(v.Picture)), dialog.FileName);
+            foreach (var v in views)
+            {
+                v.History.MarkSaved();
+                v.Zoom = v.Zoom; // refreshes the tab title
+            }
+            _status.Text = $"Saved {views.Count} page(s)";
+        });
+    }
+
     private void Paste()
     {
         Try(() =>
@@ -277,7 +357,7 @@ internal sealed class EditorWindow : Window
         view.FinishText();
         var dialog = new SaveFileDialog
         {
-            Filter = "PNG image|*.png|JPEG image|*.jpg|Bitmap|*.bmp|GIF image|*.gif",
+            Filter = "PNG image|*.png|JPEG image|*.jpg|Bitmap|*.bmp|GIF image|*.gif|TIFF image|*.tif|PDF document|*.pdf",
             FilterIndex = (int)_settings.Format + 1,
             FileName = Path.GetFileName(FileNaming.NextPath("", _settings.Format, DateTime.Now, _ => false)),
         };

@@ -146,7 +146,7 @@ internal static class SelfTest
 
         Check("panel and settings pictures", () =>
         {
-            var panel = new ToolbarWindow(new Settings(), _ => { }, () => { }, () => { }, () => { });
+            var panel = new ToolbarWindow(new Settings(), _ => { }, () => { }, () => { }, () => { }, Array.Empty<(string, Action)>());
             Photograph(panel, Path.Combine(folder, "ui-panel.png"));
             panel.Exiting = true;
             panel.Close();
@@ -161,6 +161,7 @@ internal static class SelfTest
 
         Check("editor", () => EditorTest(folder, Check));
         RecorderTest.Run(folder, Check, Pump);
+        Tools.ToolsTest.Run(folder, Check, Pump);
 
         app.Shutdown();
         return failures == 0 ? 0 : 1;
