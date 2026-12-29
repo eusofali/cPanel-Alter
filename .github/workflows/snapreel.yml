@@ -28,7 +28,9 @@ jobs:
         timeout-minutes: 5
         run: |
           $p = Start-Process publish/SnapReel.exe -ArgumentList '--selftest', 'selftest' -Wait -PassThru
-          if (Test-Path selftest/selftest.log) { Get-Content selftest/selftest.log }
+          if (Test-Path selftest/selftest.log) {
+            Get-Content selftest/selftest.log | ForEach-Object { if ($_ -match "^(PASS|FAIL)") { "::notice::$_" } else { $_ } }
+          }
           exit $p.ExitCode
       - uses: actions/upload-artifact@v4
         if: success()
