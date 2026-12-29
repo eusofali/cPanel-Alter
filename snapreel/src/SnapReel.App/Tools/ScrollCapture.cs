@@ -17,7 +17,9 @@ internal static class ScrollCapture
     {
         NativeMethods.SetCursorPos(area.X + area.Width / 2, area.Y + area.Height / 2);
         await Task.Delay(400);
-        var stitcher = new Stitcher(Frame(area), area.Width, area.Height);
+        var lastFrame = Frame(area);
+        var good = lastFrame;
+        var stitcher = new Stitcher(lastFrame, area.Width, area.Height);
         // Small areas get small steps, so each picture still overlaps the one before.
         var notches = area.Height < 500 ? 1 : 2;
         string? warning = null;
@@ -28,12 +30,25 @@ internal static class ScrollCapture
             if ((GetAsyncKeyState(0x1B) & 0x8001) != 0) break;
             NativeMethods.mouse_event(0x0800, 0, 0, unchecked((uint)(-120 * notches)), IntPtr.Zero);
             await Task.Delay(400);
-            var result = stitcher.Add(Frame(area));
+            var previousFrame = good;
+            lastFrame = Frame(area);
+            var result = stitcher.Add(lastFrame);
             if (result != Stitcher.Step.Added)
             {
                 await Task.Delay(600); // smooth scrolling or a page still loading
-                result = stitcher.Add(Frame(area));
+                result = stitcher.Add(lastFrame = Frame(area));
             }
+            if (result == Stitcher.Step.Lost)
+            {
+                var both = new byte[area.Width * area.Height * 8];
+                for (var y = 0; y < area.Height; y++)
+                {
+                    Array.Copy(previousFrame, y * area.Width * 4, both, y * area.Width * 8, area.Width * 4);
+                    Array.Copy(lastFrame, y * area.Width * 4, both, y * area.Width * 8 + area.Width * 4, area.Width * 4);
+                }
+                ImageOutput.Save(Images.FromPixels(both, area.Width * 2, area.Height), System.IO.Path.Combine(System.IO.Path.GetTempPath(), "lost.png"));
+            }
+            if (result == Stitcher.Step.Added) good = lastFrame;
             if (result == Stitcher.Step.Unchanged) break; // reached the end
             if (result == Stitcher.Step.Lost)
             {

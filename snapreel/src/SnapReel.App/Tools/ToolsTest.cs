@@ -62,6 +62,8 @@ internal static class ToolsTest
             var p = window.PointToScreen(new Point(0, 0));
             var (image, warning) = Await(ScrollCapture.Run(new PixelRect((int)p.X, (int)p.Y, 440, 430)));
             window.Close();
+            var lost = Path.Combine(Path.GetTempPath(), "lost.png");
+            if (File.Exists(lost)) File.Copy(lost, Path.Combine(folder, "lost.png"), true);
             ImageOutput.Save(image, Path.Combine(folder, "scrolling.png"));
             var expected = 30 + Lines * LineHeight;
             Require(warning is null && Math.Abs(image.PixelHeight - expected) <= 2,
