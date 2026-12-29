@@ -13,8 +13,6 @@ public sealed class Stitcher
 
     public enum Step { Added, Unchanged, Lost }
 
-    public string Detail { get; private set; } = "";
-
     public Stitcher(byte[] first, int width, int height)
     {
         _width = width;
@@ -30,10 +28,8 @@ public sealed class Stitcher
 
     public Step Add(byte[] next)
     {
-        var before = Hashes(_previous);
-        var after = Hashes(next);
         var same = 0;
-        while (same < _height && before[same] == after[same]) same++;
+        while (same < _height && RowsMatch(_previous, same, next, same)) same++;
         if (same == _height) return Step.Unchanged;
 
         int header = _header, footer = _footer;
@@ -41,28 +37,11 @@ public sealed class Stitcher
         {
             header = same;
             footer = 0;
-            while (footer < _height - header && before[_height - 1 - footer] == after[_height - 1 - footer]) footer++;
+            while (footer < _height - header && RowsMatch(_previous, _height - 1 - footer, next, _height - 1 - footer)) footer++;
         }
         var bottom = _height - footer;
-        var shift = FindShift(before, after, header, bottom);
-        if (shift <= 0)
-        {
-            var moved = Enumerable.Range(1, _height - 1).Select(s =>
-                (s, n: Enumerable.Range(header, Math.Max(0, bottom - header - s)).Count(y => after[y] != after[y - 1] && after[y] == before[y + s])))
-                .OrderByDescending(t => t.n).Take(3);
-            var telling = Enumerable.Range(header + 1, Math.Max(0, bottom - header - 1)).Count(y => after[y] != after[y - 1]);
-            var differing = Enumerable.Range(0, _height).Where(y => before[y] != after[y]).ToList();
-            Detail = $"header {header} footer {footer} telling {telling} best {string.Join(" ", moved)} differing {differing.Count} from {differing.First()} to {differing.Last()}";
-            var s0 = moved.First().s;
-            var bad = Enumerable.Range(header, bottom - header - s0).Where(y => after[y] != before[y + s0]).ToList();
-            Detail += $" | unmatched rows at {s0}: {bad.Count}: " + string.Join(" ", bad.Take(40).Select(y =>
-            {
-                var xs = Enumerable.Range(0, _compared / 4).Where(x => BitConverter.ToInt32(next, y * _stride + x * 4) != BitConverter.ToInt32(_previous, (y + s0) * _stride + x * 4)).ToList();
-                var max = xs.Max(x => Enumerable.Range(0, 3).Max(c => Math.Abs(next[y * _stride + x * 4 + c] - _previous[(y + s0) * _stride + x * 4 + c])));
-                return $"{y}:{xs.Count}px[{xs.First()}-{xs.Last()}]d{max}";
-            }));
-            return Step.Lost;
-        }
+        var shift = FindShift(_previous, next, header, bottom);
+        if (shift <= 0) return Step.Lost;
 
         if (_header < 0)
         {
@@ -86,22 +65,23 @@ public sealed class Stitcher
     }
 
     /// <summary>How many rows the content moved up between two frames, or 0 if that cannot be told.</summary>
-    private static int FindShift(ulong[] before, ulong[] after, int top, int bottom)
+    private int FindShift(byte[] before, byte[] after, int top, int bottom)
     {
         // Rows that differ from the one above carry position; blank areas would match anywhere.
-        var telling = new bool[after.Length];
-        for (var y = top + 1; y < bottom; y++) telling[y] = after[y] != after[y - 1];
+        var telling = new List<int>();
+        for (var y = top + 1; y < bottom; y++)
+            if (!RowsMatch(after, y - 1, after, y)) telling.Add(y);
 
         int best = 0, bestMatches = 0;
         double bestScore = 0;
         for (var shift = 1; shift <= bottom - top - 8; shift++)
         {
             int matches = 0, total = 0;
-            for (var y = top; y + shift < bottom; y++)
+            foreach (var y in telling)
             {
-                if (!telling[y]) continue;
+                if (y + shift >= bottom) break;
                 total++;
-                if (after[y] == before[y + shift]) matches++;
+                if (RowsMatch(after, y, before, y + shift)) matches++;
             }
             if (matches < 4) continue;
             var score = (double)matches / total;
@@ -111,17 +91,19 @@ public sealed class Stitcher
         return bestScore >= 0.9 ? best : 0;
     }
 
-    private ulong[] Hashes(byte[] pixels)
+    /// <summary>
+    /// True when two rows show the same thing. Text is redrawn very slightly differently after scrolling,
+    /// so small differences in shade are allowed; different content differs far more.
+    /// </summary>
+    private bool RowsMatch(byte[] a, int rowA, byte[] b, int rowB)
     {
-        var result = new ulong[_height];
-        for (var y = 0; y < _height; y++)
-        {
-            var hash = 14695981039346656037UL;
-            var start = y * _stride;
-            for (var i = start; i < start + _compared; i += 4)
-                hash = (hash ^ BitConverter.ToUInt32(pixels, i)) * 1099511628211UL;
-            result[y] = hash;
-        }
-        return result;
+        var one = a.AsSpan(rowA * _stride, _compared);
+        var two = b.AsSpan(rowB * _stride, _compared);
+        if (one.SequenceEqual(two)) return true;
+        var different = 0;
+        for (var i = 0; i < _compared; i += 4)
+            if (Math.Abs(one[i] - two[i]) > 32 || Math.Abs(one[i + 1] - two[i + 1]) > 32 || Math.Abs(one[i + 2] - two[i + 2]) > 32)
+                if (++different > 2) return false;
+        return true;
     }
 }

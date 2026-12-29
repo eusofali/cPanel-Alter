@@ -6,6 +6,9 @@ public class ToolTests
 {
     private const int Width = 200, View = 100, Header = 10, Footer = 8, Page = 700;
 
+    /// <summary>A colour that differs clearly from row to row.</summary>
+    private static int Colour(int row, int x) => unchecked((row + 7) * (int)2654435761 + (x / 16) * 40503);
+
     /// <summary>A window on a tall page with a fixed header and footer and a moving scroll bar.</summary>
     private static byte[] Frame(int scroll, bool blankBands = false)
     {
@@ -15,7 +18,7 @@ public class ToolTests
         {
             var row = y < Header ? 100_000 + y : y >= View - Footer ? 200_000 + y : scroll + y - Header;
             if (blankBands && row < 100_000 && row % 40 < 20) row = -1;
-            var value = x >= Width - 10 ? scroll * 7 + y : row * 31 + x / 16;
+            var value = x >= Width - 10 ? scroll * 7 + y : Colour(row, x);
             BitConverter.TryWriteBytes(frame.AsSpan((y * Width + x) * 4), value);
         }
         return frame;
@@ -37,8 +40,24 @@ public class ToolTests
         for (var y = 0; y < Page; y++)
         {
             var row = blankBands && y % 40 < 20 ? -1 : y;
-            Assert.Equal(row * 31, BitConverter.ToInt32(pixels, (y + Header) * Width * 4));
+            Assert.Equal(Colour(row, 0), BitConverter.ToInt32(pixels, (y + Header) * Width * 4));
         }
+    }
+
+    [Fact]
+    public void TextRedrawnSlightlyDifferentlyStillMatches()
+    {
+        byte[] Noisy(byte[] frame)
+        {
+            var random = new Random(frame[40_000]);
+            for (var i = 0; i < frame.Length; i += 4)
+                if (random.Next(3) == 0) frame[i] = (byte)Math.Clamp(frame[i] + random.Next(-20, 21), 0, 255);
+            return frame;
+        }
+        var stitcher = new Stitcher(Frame(0), Width, View);
+        Assert.Equal(Stitcher.Step.Added, stitcher.Add(Noisy(Frame(33))));
+        Assert.Equal(Stitcher.Step.Added, stitcher.Add(Noisy(Frame(66))));
+        Assert.Equal(View + 66, stitcher.Height);
     }
 
     [Fact]
