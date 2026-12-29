@@ -55,14 +55,14 @@ internal static class Theme
     private static readonly ControlTemplate ButtonTemplate = Template("Button", "");
     private static readonly ControlTemplate ToggleTemplate = Template("ToggleButton",
         "<Trigger Property='IsChecked' Value='True'><Setter TargetName='b' Property='Background' Value='#2563EB'/>" +
-        "<Setter Property='Foreground' Value='White'/></Trigger>");
+        "<Setter TargetName='c' Property='TextElement.Foreground' Value='White'/></Trigger>");
 
     private static ControlTemplate Template(string type, string extra) => (ControlTemplate)XamlReader.Parse(
         "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
         $"xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='{type}'>" +
         "<Border x:Name='b' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' " +
         "BorderThickness='1' CornerRadius='4' Padding='{TemplateBinding Padding}'>" +
-        "<ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border>" +
+        "<ContentPresenter x:Name='c' HorizontalAlignment='Center' VerticalAlignment='Center'/></Border>" +
         "<ControlTemplate.Triggers>" +
         "<Trigger Property='IsMouseOver' Value='True'><Setter TargetName='b' Property='BorderBrush' Value='#2563EB'/></Trigger>" +
         "<Trigger Property='IsEnabled' Value='False'><Setter TargetName='b' Property='Opacity' Value='0.4'/></Trigger>" +

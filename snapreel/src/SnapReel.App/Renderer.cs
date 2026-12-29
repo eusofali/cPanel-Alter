@@ -117,7 +117,7 @@ internal static class Renderer
         {
             var pixels = Images.Pixels(new CroppedBitmap(image, area));
             // Large blocks: small ones can leave text readable.
-            PixelOps.Pixelate(pixels, area.Width, area.Height, Math.Max(12, Math.Min(area.Width, area.Height) / 8));
+            PixelOps.Pixelate(pixels, area.Width, area.Height, Math.Max(16, Math.Min(area.Width, area.Height) / 3));
             blurred = Images.FromPixels(pixels, area.Width, area.Height);
             if (cache.Count > 30) cache.Clear();
             cache[area] = blurred;
