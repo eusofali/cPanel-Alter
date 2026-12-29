@@ -77,6 +77,7 @@ Open **Tools ▾** on the panel, or use the tray icon.
 The editor adds **Effects** (drop shadow, frame, torn or faded edges, caption, watermark),
 **Read text**, **Pin**, TIFF and PDF saving, and **All tabs to PDF**.
 
+Leave the scroll bar outside the area you drag, or pieces of it repeat down the joined picture.
 Scrolling capture needs content that moves with the mouse wheel. Animations, video, or floating
 panels that change while scrolling can make it stop early; it tells you when it does.
 Not built: WEBP, crosshair and focus tools.
